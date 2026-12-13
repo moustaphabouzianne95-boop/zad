@@ -4,6 +4,7 @@ import {
   Alert,
   Pressable,
   SafeAreaView,
+  Share,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -25,11 +26,66 @@ const categories = [
   { icon: "💚", title: "الأخلاق الإسلامية", count: "قيم وآداب" },
 ];
 
+type IslamicInformation = {
+  id: string;
+  title: string;
+  category: string;
+  summary: string;
+  mainText: string;
+  evidenceTitle: string;
+  evidence: string;
+  explanation: string;
+  source: string;
+  referenceUrl: string;
+  relatedId: string;
+};
+
+const informationById: Record<string, IslamicInformation> = {
+  pillars: {
+    id: "pillars",
+    title: "أركان الإسلام الخمسة",
+    category: "العقيدة والعبادات",
+    summary: "حديث جامع يبين الأسس التي يقوم عليها الإسلام.",
+    mainText:
+      "يقوم الإسلام على خمسة أركان عظيمة: الشهادتان، وإقامة الصلاة، وإيتاء الزكاة، وصوم رمضان، وحج بيت الله لمن استطاع إليه سبيلاً.",
+    evidenceTitle: "حديث نبوي شريف",
+    evidence:
+      "«بُنِيَ الإِسْلَامُ عَلَى خَمْسٍ: شَهَادَةِ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَأَنَّ مُحَمَّدًا رَسُولُ اللَّهِ، وَإِقَامِ الصَّلَاةِ، وَإِيتَاءِ الزَّكَاةِ، وَالْحَجِّ، وَصَوْمِ رَمَضَانَ».",
+    explanation:
+      "يشبّه الحديث الإسلام ببناء يقوم على خمسة أركان: الشهادتين، وإقامة الصلاة، وإيتاء الزكاة، وصوم رمضان، وحج بيت الله لمن استطاع إليه سبيلاً. وهي أصول عظيمة تجمع الإيمان والعبادة والعمل.",
+    source:
+      "صحيح البخاري، كتاب الإيمان، حديث 8 (ترقيم Sunnah.com؛ ضمن الكتاب: 2/1). وصحيح مسلم، كتاب الإيمان، حديث 16a (ضمن الكتاب: 1/19).",
+    referenceUrl: "https://sunnah.com/bukhari:8",
+    relatedId: "seeking-knowledge",
+  },
+  "seeking-knowledge": {
+    id: "seeking-knowledge",
+    title: "فضل طلب العلم",
+    category: "العلم والمعرفة",
+    summary: "يبين الحديث فضل السعي إلى العلم النافع.",
+    mainText:
+      "السعي في طلب العلم النافع عملٌ عظيم، وقد ورد في الحديث أن الله ييسر لطالبه طريقاً إلى الجنة.",
+    evidenceTitle: "حديث نبوي شريف",
+    evidence:
+      "«وَمَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ».",
+    explanation:
+      "يبشر الحديث من يسعى إلى طلب العلم بأن الله ييسر له بهذا السعي طريقاً إلى الجنة. واللفظ جزء من حديث أطول جمع جملة من أبواب الخير، ومنها نفع الناس وتدارس القرآن.",
+    source:
+      "صحيح مسلم، كتاب الذكر والدعاء والتوبة والاستغفار، حديث 2699a (ترقيم Sunnah.com؛ ضمن الكتاب: 48/48).",
+    referenceUrl: "https://sunnah.com/muslim:2699a",
+    relatedId: "pillars",
+  },
+};
+
 export default function Index() {
-  const [saved, setSaved] = useState(false);
+  const [savedIds, setSavedIds] = useState<string[]>([]);
   const [storageReady, setStorageReady] = useState(false);
   const [activeTab, setActiveTab] = useState("الرئيسية");
   const [showDetail, setShowDetail] = useState(false);
+  const [currentInfoId, setCurrentInfoId] = useState("pillars");
+  const currentInfo = informationById[currentInfoId] ?? informationById.pillars;
+  const relatedInfo = informationById[currentInfo.relatedId];
+  const currentInfoSaved = savedIds.includes(currentInfo.id);
 
   useEffect(() => {
     let mounted = true;
@@ -38,8 +94,23 @@ export default function Index() {
       try {
         const value = await AsyncStorage.getItem("@zad/saved-daily-info");
 
-        if (mounted) {
-          setSaved(value === "true");
+        if (!mounted) return;
+
+        // Migrate the earlier boolean value without losing the saved daily item.
+        if (value === "true") {
+          setSavedIds(["pillars"]);
+        } else if (!value || value === "false") {
+          setSavedIds([]);
+        } else {
+          const parsed: unknown = JSON.parse(value);
+          setSavedIds(
+            Array.isArray(parsed)
+              ? parsed.filter(
+                  (id): id is string =>
+                    typeof id === "string" && Boolean(informationById[id]),
+                )
+              : [],
+          );
         }
       } catch (error) {
         console.warn("Failed to load saved information:", error);
@@ -60,22 +131,54 @@ export default function Index() {
   useEffect(() => {
     if (!storageReady) return;
 
-    AsyncStorage.setItem("@zad/saved-daily-info", String(saved)).catch(
+    AsyncStorage.setItem(
+      "@zad/saved-daily-info",
+      JSON.stringify(savedIds),
+    ).catch(
       (error) => {
         console.warn("Failed to save information:", error);
       },
     );
-  }, [saved, storageReady]);
+  }, [savedIds, storageReady]);
+
+  const toggleSaved = (id: string) => {
+    if (!storageReady) return;
+    setSavedIds((previous) =>
+      previous.includes(id)
+        ? previous.filter((savedId) => savedId !== id)
+        : [...previous, id],
+    );
+  };
+
+  const shareInformation = async (information: IslamicInformation) => {
+    const message = [
+      `زاد | ${information.title}`,
+      `التصنيف: ${information.category}`,
+      information.mainText,
+      `الدليل الشرعي:\n${information.evidence}`,
+      `الشرح المبسط:\n${information.explanation}`,
+      `المصدر والتحقق: ${information.source}`,
+      `رابط المرجع: ${information.referenceUrl}`,
+    ].join("\n\n");
+
+    try {
+      await Share.share({ message }, { dialogTitle: information.title });
+    } catch (error) {
+      console.warn("Failed to share information:", error);
+      Alert.alert("تعذرت المشاركة", "يرجى المحاولة مرة أخرى.");
+    }
+  };
 
   if (showDetail) {
     return (
       <SafeAreaView style={styles.safe}>
-        <StatusBar backgroundColor={CREAM} barStyle="dark-content" />
+        <StatusBar barStyle="dark-content" />
 
         <ScrollView
+          key={currentInfo.id}
           contentContainerStyle={{
             padding: 22,
-            paddingBottom: 40,
+            paddingBottom: 45,
           }}
           showsVerticalScrollIndicator={false}
         >
@@ -90,7 +193,7 @@ export default function Index() {
             }}
           >
             <Text style={{ color: GREEN, fontWeight: "bold" }}>
-              ← العودة للرئيسية
+              العودة ←
             </Text>
           </Pressable>
 
@@ -101,7 +204,7 @@ export default function Index() {
               fontSize: 13,
             }}
           >
-            زاد / المعلومة الإسلامية
+            زاد / {currentInfo.category}
           </Text>
 
           <Text
@@ -114,75 +217,97 @@ export default function Index() {
               marginBottom: 20,
             }}
           >
-            أركان الإسلام الخمسة
+            {currentInfo.title}
           </Text>
 
           <View
             style={{
+              backgroundColor: "#FFFFFF",
+              padding: 20,
+              borderRadius: 20,
+              marginBottom: 18,
+              borderWidth: 1,
+              borderColor: "#ECEBE4",
+            }}
+          >
+            <Text
+              style={{
+                color: MUTED,
+                fontSize: 13,
+                fontWeight: "bold",
+                textAlign: "right",
+                marginBottom: 10,
+              }}
+            >
+              المعلومة الإسلامية
+            </Text>
+
+            <Text
+              style={{
+                color: GREEN,
+                fontSize: 18,
+                fontWeight: "bold",
+                textAlign: "right",
+                lineHeight: 31,
+              }}
+            >
+              {currentInfo.mainText}
+            </Text>
+          </View>
+
+          <View
+            style={{
               backgroundColor: GREEN,
-              padding: 23,
-              borderRadius: 22,
-              marginBottom: 25,
+              padding: 21,
+              borderRadius: 20,
+              marginBottom: 22,
             }}
           >
             <Text
               style={{
                 color: GOLD,
-                fontSize: 15,
+                fontSize: 14,
                 fontWeight: "bold",
                 textAlign: "right",
-                marginBottom: 15,
+                marginBottom: 11,
               }}
             >
-              الحديث الشريف
+              الدليل الشرعي · {currentInfo.evidenceTitle}
             </Text>
-
             <Text
               style={{
                 color: "#FFFFFF",
-                fontSize: 19,
-                fontWeight: "bold",
+                fontSize: 18,
+                fontWeight: "600",
                 textAlign: "right",
                 lineHeight: 34,
               }}
             >
-              «بُنِيَ الإسلامُ على خمسٍ: شهادة أن لا إله إلا الله وأن محمداً
-              رسول الله، وإقام الصلاة، وإيتاء الزكاة، والحج، وصوم رمضان».
+              {currentInfo.evidence}
             </Text>
           </View>
 
           <Text
             style={{
               color: GREEN,
-              fontSize: 21,
+              fontSize: 20,
               fontWeight: "bold",
               textAlign: "right",
-              marginBottom: 12,
+              marginBottom: 9,
             }}
           >
             الشرح المبسط
           </Text>
-
           <Text
             style={{
               color: "#40554A",
               fontSize: 16,
               textAlign: "right",
               lineHeight: 30,
-              marginBottom: 25,
+              marginBottom: 20,
             }}
           >
-            يبين الحديث أن الإسلام يقوم على خمسة أركان عظيمة، وهي:
-            {"\n\n"}
-            1. الشهادتان.
-            {"\n"}
-            2. إقامة الصلاة.
-            {"\n"}
-            3. إيتاء الزكاة.
-            {"\n"}
-            4. صوم رمضان.
-            {"\n"}
-            5. حج بيت الله الحرام لمن استطاع إليه سبيلاً.
+            {currentInfo.explanation}
           </Text>
 
           <View
@@ -202,7 +327,7 @@ export default function Index() {
                 marginBottom: 12,
               }}
             >
-              📚 المصادر والمراجع
+              📚 المصدر والتحقق
             </Text>
 
             <Text
@@ -213,12 +338,114 @@ export default function Index() {
                 lineHeight: 27,
               }}
             >
-              • صحيح البخاري، كتاب الإيمان، حديث رقم 8.
-              {"\n"}• صحيح مسلم، كتاب الإيمان، حديث رقم 16.
-              {"\n\n"}
-              درجة الحديث: صحيح، متفق عليه.
+              {currentInfo.source}
             </Text>
           </View>
+
+          <View
+            style={{
+              flexDirection: "row-reverse",
+              gap: 11,
+              marginBottom: 26,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                currentInfoSaved ? "إزالة من المحفوظات" : "حفظ المعلومة"
+              }
+              disabled={!storageReady}
+              onPress={() => toggleSaved(currentInfo.id)}
+              style={{
+                flex: 1,
+                backgroundColor: currentInfoSaved ? "#E9EEE5" : GOLD,
+                paddingVertical: 14,
+                borderRadius: 14,
+                alignItems: "center",
+                opacity: storageReady ? 1 : 0.6,
+              }}
+            >
+              <Text style={{ color: GREEN, fontWeight: "bold" }}>
+                {currentInfoSaved ? "♥ محفوظة" : "♡ حفظ المعلومة"}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="مشاركة المعلومة"
+              onPress={() => shareInformation(currentInfo)}
+              style={{
+                flex: 1,
+                backgroundColor: GREEN,
+                paddingVertical: 14,
+                borderRadius: 14,
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+                مشاركة المعلومة ↗
+              </Text>
+            </Pressable>
+          </View>
+
+          {relatedInfo ? (
+            <View style={{ marginBottom: 23 }}>
+              <Text
+                style={{
+                  color: GREEN,
+                  fontSize: 19,
+                  fontWeight: "bold",
+                  textAlign: "right",
+                  marginBottom: 12,
+                }}
+              >
+                هل تعلم أيضاً؟
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`اكتشف معلومة مرتبطة: ${relatedInfo.title}`}
+                onPress={() => setCurrentInfoId(relatedInfo.id)}
+                style={{
+                  backgroundColor: "#FFFFFF",
+                  borderRadius: 18,
+                  padding: 17,
+                  borderWidth: 1,
+                  borderColor: "#E6D7A6",
+                }}
+              >
+                <Text
+                  style={{
+                    color: MUTED,
+                    fontSize: 12,
+                    textAlign: "right",
+                    marginBottom: 6,
+                  }}
+                >
+                  {relatedInfo.category}
+                </Text>
+                <Text
+                  style={{
+                    color: GREEN,
+                    fontSize: 17,
+                    fontWeight: "bold",
+                    textAlign: "right",
+                  }}
+                >
+                  {relatedInfo.title}  ←
+                </Text>
+                <Text
+                  style={{
+                    color: MUTED,
+                    fontSize: 13,
+                    lineHeight: 23,
+                    textAlign: "right",
+                    marginTop: 7,
+                  }}
+                >
+                  {relatedInfo.summary}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           <Text
             style={{
@@ -236,7 +463,7 @@ export default function Index() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar backgroundColor={CREAM} barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" />
 
       <View style={styles.container}>
         <ScrollView
@@ -267,84 +494,108 @@ export default function Index() {
                 المعلومات الإسلامية التي اخترت الاحتفاظ بها
               </Text>
 
-              {saved ? (
-                <View
-                  style={{
-                    backgroundColor: "#FFFFFF",
-                    borderRadius: 20,
-                    padding: 20,
-                    borderWidth: 1,
-                    borderColor: "#ECEBE4",
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: GREEN,
-                      fontSize: 19,
-                      fontWeight: "bold",
-                      textAlign: "right",
-                    }}
-                  >
-                    أركان الإسلام الخمسة
-                  </Text>
+              {savedIds.length > 0 ? (
+                <View style={{ gap: 13, marginTop: 20 }}>
+                  {savedIds.map((savedId) => {
+                    const savedInfo = informationById[savedId];
+                    if (!savedInfo) return null;
 
-                  <Text
-                    style={{
-                      color: MUTED,
-                      textAlign: "right",
-                      marginTop: 10,
-                      lineHeight: 25,
-                    }}
-                  >
-                    الحديث الشريف الذي يبين أركان الإسلام الخمسة.
-                  </Text>
+                    return (
+                      <View
+                        key={savedInfo.id}
+                        style={{
+                          backgroundColor: "#FFFFFF",
+                          borderRadius: 20,
+                          padding: 20,
+                          borderWidth: 1,
+                          borderColor: "#ECEBE4",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: MUTED,
+                            fontSize: 12,
+                            textAlign: "right",
+                            marginBottom: 7,
+                          }}
+                        >
+                          {savedInfo.category}
+                        </Text>
+                        <Text
+                          style={{
+                            color: GREEN,
+                            fontSize: 19,
+                            fontWeight: "bold",
+                            textAlign: "right",
+                          }}
+                        >
+                          {savedInfo.title}
+                        </Text>
+                        <Text
+                          style={{
+                            color: MUTED,
+                            textAlign: "right",
+                            marginTop: 10,
+                            lineHeight: 25,
+                          }}
+                        >
+                          {savedInfo.summary}
+                        </Text>
 
-                  <View
-                    style={{
-                      flexDirection: "row-reverse",
-                      justifyContent: "space-between",
-                      marginTop: 20,
-                    }}
-                  >
-                    <Pressable
-                      onPress={() => setShowDetail(true)}
-                      style={{
-                        backgroundColor: GOLD,
-                        padding: 12,
-                        borderRadius: 12,
-                      }}
-                    >
-                      <Text style={{ color: GREEN, fontWeight: "bold" }}>
-                        اقرأ المعلومة ←
-                      </Text>
-                    </Pressable>
+                        <View
+                          style={{
+                            flexDirection: "row-reverse",
+                            justifyContent: "space-between",
+                            marginTop: 18,
+                          }}
+                        >
+                          <Pressable
+                            onPress={() => {
+                              setCurrentInfoId(savedInfo.id);
+                              setShowDetail(true);
+                            }}
+                            style={{
+                              backgroundColor: GOLD,
+                              padding: 12,
+                              borderRadius: 12,
+                            }}
+                          >
+                            <Text style={{ color: GREEN, fontWeight: "bold" }}>
+                              اقرأ المعلومة ←
+                            </Text>
+                          </Pressable>
 
-                    <Pressable
-                      onPress={() =>
-                        Alert.alert(
-                          "حذف المعلومة",
-                          "هل تريد إزالة هذه المعلومة من المحفوظات؟",
-                          [
-                            { text: "إلغاء", style: "cancel" },
-                            {
-                              text: "حذف",
-                              style: "destructive",
-                              onPress: () => setSaved(false),
-                            },
-                          ],
-                        )
-                      }
-                      style={{
-                        backgroundColor: "#F8E8E5",
-                        padding: 12,
-                        borderRadius: 12,
-                      }}
-                    >
-                      <Text style={{ color: "#B33A32", fontWeight: "bold" }}>
-                        إزالة ♥
-                      </Text>
-                    </Pressable>
-                  </View>
+                          <Pressable
+                            onPress={() =>
+                              Alert.alert(
+                                "حذف المعلومة",
+                                `هل تريد إزالة «${savedInfo.title}» من المحفوظات؟`,
+                                [
+                                  { text: "إلغاء", style: "cancel" },
+                                  {
+                                    text: "حذف",
+                                    style: "destructive",
+                                    onPress: () => toggleSaved(savedInfo.id),
+                                  },
+                                ],
+                              )
+                            }
+                            style={{
+                              backgroundColor: "#F8E8E5",
+                              padding: 12,
+                              borderRadius: 12,
+                            }}
+                          >
+                            <Text
+                              style={{ color: "#B33A32", fontWeight: "bold" }}
+                            >
+                              إزالة ♥
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    );
+                  })}
                 </View>
               ) : (
                 <View
@@ -431,16 +682,28 @@ export default function Index() {
             <View style={styles.cardActions}>
               <Pressable
                 style={styles.discoverButton}
-                onPress={() => setShowDetail(true)}
+                onPress={() => {
+                  setCurrentInfoId("pillars");
+                  setShowDetail(true);
+                }}
               >
                 <Text style={styles.discoverText}>اكتشف المعلومة ←</Text>
               </Pressable>
 
               <Pressable
                 style={styles.saveButton}
-                onPress={() => setSaved((previous) => !previous)}
+                disabled={!storageReady}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  savedIds.includes("pillars")
+                    ? "إزالة معلومة اليوم من المحفوظات"
+                    : "حفظ معلومة اليوم"
+                }
+                onPress={() => toggleSaved("pillars")}
               >
-                <Text style={styles.saveText}>{saved ? "♥" : "♡"}</Text>
+                <Text style={styles.saveText}>
+                  {savedIds.includes("pillars") ? "♥" : "♡"}
+                </Text>
               </Pressable>
             </View>
           </View>
